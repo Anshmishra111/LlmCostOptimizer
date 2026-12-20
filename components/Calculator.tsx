@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Line = {
+  id: string;
   modelId: string; requestsPerMonth: number; inputTokens: number; outputTokens: number;
   task: string; quality: string; repeatedPrefixShare: number; batchableShare: number; inferred: string[];
 };
@@ -10,12 +11,15 @@ const TASKS = ["chat", "extraction", "summarisation", "code", "rag", "agentic"];
 const QUALITY: [string, string][] = [["frontier", "Must stay frontier"], ["good_enough", "Good enough is fine"], ["cheapest", "Cheapest that works"]];
 const STORE_KEY = "tokentrim:form:v1";
 
-const blank = (modelId: string): Line => ({ modelId, requestsPerMonth: 10000, inputTokens: 1000, outputTokens: 300,
+let nextLineId = 1;
+const makeId = () => `line-${Date.now()}-${nextLineId++}`;
+
+const blank = (modelId: string, id = makeId()): Line => ({ id, modelId, requestsPerMonth: 10000, inputTokens: 1000, outputTokens: 300,
   task: "chat", quality: "good_enough", repeatedPrefixShare: 0, batchableShare: 0, inferred: [] });
 
-export default function Calculator({ models }: { models: { id: string; provider: string }[] }) {
+export default function Calculator({ models }: Readonly<{ models: { id: string; provider: string }[] }>) {
   const router = useRouter();
-  const [lines, setLines] = useState<Line[]>([blank(models[0]?.id ?? "")]);
+  const [lines, setLines] = useState<Line[]>([blank(models[0]?.id ?? "", "line-0")]);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +27,12 @@ export default function Calculator({ models }: { models: { id: string; provider:
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORE_KEY);
-      if (saved) setLines(JSON.parse(saved));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setLines(parsed.map((l: Line) => (l.id ? l : { ...l, id: makeId() })));
+        }
+      }
     } catch { /* ignore broken storage */ }
   }, []);
   useEffect(() => {
@@ -38,7 +47,10 @@ export default function Calculator({ models }: { models: { id: string; provider:
     try {
       const res = await fetch("/api/intake", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
       const data = await res.json();
-      if (data.ok) { setLines(data.lines); setMsg("Check the fields below. Dashed boxes are guesses, please correct them."); }
+      if (data.ok) {
+        setLines((data.lines as Omit<Line, "id">[]).map((l) => ({ ...l, id: makeId() })));
+        setMsg("Check the fields below. Dashed boxes are guesses, please correct them.");
+      }
       else setMsg(data.reason);
     } catch { setMsg("AI intake failed. Please fill in the form by hand."); }
     setBusy(false);
@@ -46,7 +58,18 @@ export default function Calculator({ models }: { models: { id: string; provider:
 
   async function submit() {
     setBusy(true); setMsg("");
-    const res = await fetch("/api/report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines }) });
+    const payload = lines.map((l) => ({
+      modelId: l.modelId,
+      requestsPerMonth: l.requestsPerMonth,
+      inputTokens: l.inputTokens,
+      outputTokens: l.outputTokens,
+      task: l.task,
+      quality: l.quality,
+      repeatedPrefixShare: l.repeatedPrefixShare,
+      batchableShare: l.batchableShare,
+      inferred: l.inferred,
+    }));
+    const res = await fetch("/api/report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: payload }) });
     const data = await res.json();
     if (res.ok) router.push(`/r/${data.id}`);
     else { setMsg(data.error ?? "Something went wrong"); setBusy(false); }
@@ -66,11 +89,11 @@ export default function Calculator({ models }: { models: { id: string; provider:
         <textarea id="intake" rows={3} maxLength={800} value={text} onChange={(e) => setText(e.target.value)}
           placeholder="We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets." />
         <p><button type="button" onClick={runIntake} disabled={busy || text.length < 10}>Fill the form for me</button></p>
-        {msg && <p role="status" className="note">{msg}</p>}
+        {msg && <output className="note" style={{ display: "block", marginTop: 12 }}>{msg}</output>}
       </div>
 
       {lines.map((l, i) => (
-        <fieldset key={i} className="card"><legend>Workload line {i + 1}</legend>
+        <fieldset key={l.id} className="card"><legend>Workload line {i + 1}</legend>
           <div className="grid">
             <div><label htmlFor={`m${i}`}>Current model</label>
               <select id={`m${i}`} value={l.modelId} className={l.inferred.includes("modelId") ? "inferred" : ""} onChange={(e) => update(i, { modelId: e.target.value })}>

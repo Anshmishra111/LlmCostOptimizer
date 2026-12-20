@@ -2,8 +2,7 @@ import { notFound } from "next/navigation";
 import LeadForm from "../../../components/LeadForm";
 import { loadReport } from "../../../lib/store";
 import { MODELS } from "../../../src/data/models";
-import { analyseLine } from "../../../src/engine/cost";
-import { cheapestQualified } from "../../../src/engine/cost";
+import { analyseLine, cheapestQualified } from "../../../src/engine/cost";
 import type { Lever } from "../../../src/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +19,7 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
   };
 }
 
-export default async function Report({ params }: { params: { id: string } }) {
+export default async function Report({ params }: Readonly<{ params: { id: string } }>) {
   const report = await loadReport(params.id);
   if (!report) notFound();
   const { lines, analysis } = report;
@@ -28,6 +27,13 @@ export default async function Report({ params }: { params: { id: string } }) {
 
   const totals = LEVERS.map((l) => ({ l, saved: analysis.results.reduce((s, r) => s + (r.steps.find((x) => x.lever === l)?.saved ?? 0), 0) }));
   const maxSaved = Math.max(...totals.map((t) => t.saved), 1);
+  const seenLineKeys = new Map<string, number>();
+  const keyedLines = lines.map((line, i) => {
+    const baseKey = `${line.modelId}-${line.task}-${line.quality}-${line.requestsPerMonth}-${line.inputTokens}-${line.outputTokens}`;
+    const count = (seenLineKeys.get(baseKey) ?? 0) + 1;
+    seenLineKeys.set(baseKey, count);
+    return { line, res: analysis.results[i], key: `${baseKey}-${count}` };
+  });
 
   return (
     <>
@@ -46,21 +52,20 @@ export default async function Report({ params }: { params: { id: string } }) {
         {totals.map(({ l, saved }) => (
           <div key={l} style={{ margin: "8px 0" }}>
             <div>{l} <span className="muted">{usd(saved)}/mo</span></div>
-            <div className="bar" style={{ width: `${(saved / maxSaved) * 100}%` }} role="img" aria-label={`${l} saves ${usd(saved)} per month`} />
+            <div className="bar" style={{ width: `${(saved / maxSaved) * 100}%` }} aria-hidden="true" />
           </div>
         ))}
         <p className="muted">Levers are applied in this order: downgrade or routing, then caching, then batch, then the 20% committed discount. Each is priced on what the previous step left.</p>
       </div>
 
       <h2>Per line</h2>
-      {lines.map((line, i) => {
-        const res = analysis.results[i];
+      {keyedLines.map(({ line, res, key }) => {
         const main = res.steps.filter((s) => s.lever !== "committed").map((s) => s.lever).join(" + ") || "committed discount only";
         const options = MODELS.filter((m) => cheapestQualified([m], line.task, line.quality))
           .map((m) => ({ m, cost: analyseLine({ ...line, modelId: m.id }, MODELS).currentMonthly }))
           .sort((a, b) => a.cost - b.cost).slice(0, 3);
         return (
-          <div className="card" key={i}>
+          <div className="card" key={key}>
             <strong>{line.modelId}</strong>: {usd(res.currentMonthly)} to {usd(res.optimisedMonthly)} per month
             <p className="muted">Recommended: {res.recommendedModelId}. Levers used: {main}.</p>
             <table><caption className="muted">Top options for this line</caption><thead><tr><th>Model</th><th>Tier</th><th>Cost/mo</th></tr></thead>

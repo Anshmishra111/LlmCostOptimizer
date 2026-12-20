@@ -91,7 +91,7 @@ export function analyseLine(line: WorkloadLine, models: ModelPrice[]): LineResul
 
   push("committed", running * (1 - COMMITTED_DISCOUNT));
 
-  const main = parts.reduce((a, b) => (b.share > a.share ? b : a));
+  const main = parts.reduce((a, b) => (b.share > a.share ? b : a), parts[0]);
   return { currentMonthly, steps, optimisedMonthly: running, recommendedModelId: main.model.id };
 }
 
