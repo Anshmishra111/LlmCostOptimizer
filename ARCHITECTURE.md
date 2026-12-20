@@ -24,7 +24,12 @@ flowchart LR
 5. `/r/[id]` renders the report from storage. Email and company are never in this record; they are stored separately in `leads`.
 
 ## Why this stack
-Next.js gives pages, API routes and OG image generation in one deploy on Vercel. The engine is plain TypeScript with no framework imports, so it is unit tested with vitest and the LLM never touches the maths.
+Next.js gives pages, API routes and OG image generation in one deploy (currently deployed as a Node Web Service on Render; also works on Vercel). The engine is plain TypeScript with no framework imports, so it is unit tested with vitest and the LLM never touches the maths.
+
+The Open Graph image route (`app/r/[id]/opengraph-image.tsx`) runs on the Edge runtime because Next.js 14.2.35's Node `next/og` bundle threw `ERR_INVALID_URL` when resolving its bundled font file and caused a 502 on Render. `lib/store.ts` only uses `fetch`, so it works in both runtimes.
+
+## Security and data separation
+`reports` and `leads` in Supabase both have Row Level Security enabled so public anon/publishable keys can't read `leads`. The server talks to Supabase with the server-only `SUPABASE_SERVICE_KEY`. The public `/r/[id]` record never stores email or company.
 
 ## Keeping LLM cost and latency bounded
 800 character input limit, 800 max output tokens, a small model by default, a 15 second timeout, 5 requests per minute per IP, and a daily call cap (`INTAKE_DAILY_CAP`, default 150). Worst case is roughly cap x cost of one capped call; check this against your model's price so it stays well under $5/day.
