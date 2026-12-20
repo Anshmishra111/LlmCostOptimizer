@@ -19,8 +19,12 @@ describe("cost engine", () => {
   });
 
   it("only recommends models that meet the quality requirement", () => {
-    expect(cheapestQualified(models, "chat", "good_enough")).toBeUndefined();
+    // for chat only "big" is rated above small, so small must never be picked here
+    expect(cheapestQualified(models, "chat", "good_enough")?.id).toBe("big");
+    expect(cheapestQualified(models, "chat", "frontier")?.id).toBe("big");
+    // for extraction, small is rated mid, so it qualifies for "good enough" but not "frontier"
     expect(cheapestQualified(models, "extraction", "good_enough")?.id).toBe("small");
+    expect(cheapestQualified(models, "extraction", "frontier")?.id).toBe("big");
   });
 
   it("keeps a frontier line on its model and offers no downgrade", () => {
