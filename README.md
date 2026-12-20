@@ -1,4 +1,7 @@
 Deploy Link : https://llm-cost-optimizer-y09t.onrender.com
+LLM Cost report and Sending mails : https://llm-cost-optimizer-y09t.onrender.com/r/i7-v5oti
+
+
 
 # TokenTrim
 
