@@ -1,3 +1,5 @@
+Deploy Link : https://llm-cost-optimizer-y09t.onrender.com
+
 # TokenTrim
 
 TokenTrim is a free web app that shows engineers and founders what their LLM API bill could be. You describe your workload (or write it in plain English), and it works out your cost today, which cheaper models would still meet your quality needs, and how much caching, batch pricing and routing would save. Every report gets a public link with a share preview, so it can be passed to a cofounder or posted.
